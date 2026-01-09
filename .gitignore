@@ -1,0 +1,80 @@
+# Ignore node_modules directory
+node_modules/
+
+# Ignore Python virtual environment directories
+venv/
+.venv/
+
+# Ignore log files
+*.log
+
+# Ignore OS generated files
+.DS_Store
+Thumbs.db
+
+# Ignore Python compiled files
+*.pyc
+*.pyo
+__pycache__/
+
+# Ignore Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Ignore environment variables file
+.env
+
+# Ignore IDE specific files
+.vscode/
+.idea/
+
+# Ignore build directories
+build/
+dist/
+
+# Ignore coverage reports
+coverage/
+*.cover
+*.coverage
+*.cov
+*.gcov
+
+# Ignore data files
+*.csv
+*.gsheet
+*.json
+!deploy/bigquery/pdf_metadata_schema.json
+
+# Ignore temporary files
+*.tmp
+*.swp
+
+# Ignore PDF files
+*.pdf
+
+# Local .terraform directories
+.terraform/
+
+# Terraform lockfile (you can keep it if you want version consistency)
+.terraform.lock.hcl
+
+# Sensitive variable files
+*.tfvars.json
+
+# Override files (used for local development)
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Crash log files
+crash.log
+
+# Ignore Terraform state files, which contain sensitive information
+*.tfstate
+*.tfstate.backup
+
+# Plan files (binary files)
+*.tfplan
+
+# Ignore metadata and log files
+*.log

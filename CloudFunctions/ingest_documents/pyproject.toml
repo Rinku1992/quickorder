@@ -1,0 +1,32 @@
+[tool.poetry]
+name = "ingest-documents"
+version = "0.1.0"
+description = ""
+authors = ["Jordan Rhodes <jordan.rhodes@panderasystems.com>"]
+readme = "README.md"
+
+[tool.poetry.dependencies]
+python = "^3.12"
+functions-framework = "3.*"
+google-cloud-pubsub = "^2.25.2"
+google-cloud-tasks = "^2.16.5"
+google-cloud-storage = "^2.18.2"
+google-api-core = "^2.20.0"
+pypdf2 = "^3.0.1"
+google-cloud-firestore = "^2.19.0"
+google-cloud-bigquery = "^3.26.0"
+pillow = "^11.1.0"
+pillow-heif = {version = "^1.1.1", extras = ["libde265"]}
+reportlab = "^4.0.7"
+openpyxl = "^3.1.2"
+xlrd = "^2.0.1"
+pandas = "^2.1.4"
+matplotlib = "^3.8.0"
+requests = "^2.31.0"
+
+[tool.poetry.scripts]
+start = "functions_framework:cli"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

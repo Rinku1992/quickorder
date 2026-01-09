@@ -1,0 +1,5 @@
+steps:
+- name: 'gcr.io/cloud-builders/docker'
+  args: ['build', '-t', 'gcr.io/proj-myfbm-quickorder-prod/fbm_api', '--build-arg', 'ENV_FILE=.env.PROD', '.']
+images:
+- 'gcr.io/proj-myfbm-quickorder-prod/fbm_api'

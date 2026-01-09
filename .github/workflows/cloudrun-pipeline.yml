@@ -1,0 +1,75 @@
+name: 'Manual Cloud Run Build and Deploy'
+
+on:
+  # Manual trigger for the Cloud Run deployment
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Select environment (dev or prod)'
+        required: true
+        type: choice
+        options:
+          - dev
+          - prod
+
+jobs:
+  build-and-deploy:
+    name: 'Build, Push, and Deploy to Cloud Run'
+    runs-on: ubuntu-24.04
+    environment: ${{ github.event.inputs.environment }}
+    defaults:
+      run:
+        working-directory: CloudRun/fbm_api
+
+    steps:
+      - name: 'Checkout Code'
+        uses: actions/checkout@v2
+
+      # Authenticate to Google Cloud
+      - name: 'Authenticate to Google Cloud'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GOOGLE_CREDENTIALS }}
+
+      # Set up Google Cloud SDK
+      - name: 'Set up Google Cloud SDK'
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      # Build the Docker image for Cloud Run
+      - name: 'Build Docker Image'
+        run: |
+          if [ "${{ github.event.inputs.environment }}" == "dev" ]; then
+            ENV_FILE=".env.DEV"
+          elif [ "${{ github.event.inputs.environment }}" == "prod" ]; then
+            ENV_FILE=".env.PROD"
+          fi
+
+          echo "Using environment file: $ENV_FILE"
+
+          docker build \
+            -t gcr.io/${{ vars.GCP_PROJECT_ID }}/${{ vars.IMAGE_NAME }} \
+            --build-arg ENV_FILE=$ENV_FILE \
+            .
+
+      # Docker Authentication with Artifact Registry
+      - name: Docker Authentication
+        run: |
+          gcloud auth print-access-token | docker login -u oauth2accesstoken --password-stdin https://gcr.io
+
+      # Push the Docker image to Google Container Registry
+      - name: 'Push Docker Image to GCR'
+        run: |
+          docker push gcr.io/${{ vars.GCP_PROJECT_ID }}/${{ vars.IMAGE_NAME }}
+
+      # Deploy to Cloud Run
+      - name: 'Deploy to Cloud Run'
+        run: |
+          gcloud run deploy ${{ vars.CLOUD_RUN_SERVICE_NAME }} \
+            --image gcr.io/${{ vars.GCP_PROJECT_ID }}/${{ vars.IMAGE_NAME }} \
+            --platform managed \
+            --region ${{ vars.REGION }} \
+            --project ${{ vars.GCP_PROJECT_ID }} \
+            --cpu 2 \
+            --memory 4Gi

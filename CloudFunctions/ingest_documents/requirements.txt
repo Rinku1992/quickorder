@@ -1,0 +1,17 @@
+functions-framework==3.*
+google-cloud-pubsub
+google-cloud-tasks
+google-cloud-storage
+google-api-core
+google-cloud-bigquery
+google-cloud-firestore
+PyPDF2==3.0.1
+Pillow==11.1.0
+pillow-heif[libde265]==1.1.1
+reportlab==4.0.7
+python-docx==0.8.11
+matplotlib
+openpyxl
+xlrd==2.0.1
+pandas
+numpy

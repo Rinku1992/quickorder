@@ -1,0 +1,1 @@
+gcloud workflows deploy po-processing-workflow --source=dev_workflow.yaml --service-account=workflow-invoker@proj-myfbm-quickorder-dev.iam.gserviceaccount.com --location=us-west1

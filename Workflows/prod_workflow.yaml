@@ -1,0 +1,246 @@
+main:
+  params: [args]
+  steps:
+
+    - initialize_retry_counter:
+        assign:
+          - splitter_retry_counter: 0
+          - text_extraction_retry_counter: 0
+          - bigquery_retry_counter: 0
+          - max_retries: 5
+          - decoded_message: null
+          - failure_point: null
+
+    - log_event:
+        call: sys.log
+        args:
+          text: ${args.data}
+          severity: INFO
+
+    - task_decoded_message:
+        assign:
+          - base64_decoded: ${base64.decode(args.data)}
+          - decoded_message: ${json.decode(base64_decoded)}
+
+    - log_decoded_message:
+        call: sys.log
+        args:
+          json: ${decoded_message}
+          severity: INFO        
+
+
+    - determine_event_status:
+        switch:
+          - condition: ${decoded_message.status=="In Progress"}
+            next: call_splitter_processor
+          - condition: ${decoded_message.status=="exception"}
+            assign:
+              - error_message: ${decoded_message}
+              - failure_point: "ingest-documents"
+            next: fail_workflow
+          
+
+    - call_splitter_processor:
+        try:
+          call: http.post
+          args:
+            url: "https://fbm-po-api-208491071176.us-west1.run.app/split_document"  
+            auth:
+              type: OIDC
+            body:
+              firestore_id: ${decoded_message.firestore_id}
+              gcs_uri: ${decoded_message.gcs_uri}
+              num_pages: ${decoded_message.num_of_pages}
+              retry: ${decoded_message.retry}
+          result: splitter_result
+        retry: ${http.default_retry}
+
+    - check_splitter_result:
+        switch:
+          - condition: ${splitter_result.body.status == "success"}
+            next: log_splitter_result
+          - condition: ${splitter_result.body.status == "failed" and splitter_retry_counter < max_retries}
+            next: retry_splitter_processor
+          - condition: ${splitter_result.body.status == "failed"}
+            assign:
+              - failure_point: "splitter_processor"
+            next: determine_error_message
+
+    - retry_splitter_processor:
+        assign:
+          - splitter_retry_counter: ${splitter_retry_counter + 1}
+        next: wait_before_retry_splitter
+    
+    - wait_before_retry_splitter:
+        call: sys.sleep
+        args:
+          seconds: ${2 * splitter_retry_counter}  # Simulated backoff using sys.sleep
+        next: call_splitter_processor  # Retry splitter processor
+
+    - log_splitter_result:
+        call: sys.log
+        args:
+            text: ${"splitter-processor output:" + json.encode_to_string(splitter_result)}
+            severity: INFO
+
+    - call_text_extraction:
+        try:
+          call: http.post
+          args:
+            url: "https://fbm-po-api-208491071176.us-west1.run.app/text_extraction" 
+            auth:
+              type: OIDC
+            body: 
+              parent_firestore_id: ${splitter_result.body.firestore_id}
+              parent_gcs_uri: ${splitter_result.body.parent_gcs_uri}
+              json_gcs_uri: ${decoded_message.json_gcs_uri}
+              children: ${splitter_result.body.children}
+              status: ${splitter_result.body.status}
+          result: text_extraction_result
+        retry: ${http.default_retry}
+
+    - check_text_extraction_result:
+        switch:
+          - condition: ${text_extraction_result.body.status == "success"}
+            next: log_text_extractor_output
+          - condition: ${text_extraction_result.body.status == "failed" and text_extraction_retry_counter < max_retries}
+            next: retry_text_extraction
+          - condition: ${text_extraction_result.body.status == "failed"}
+            assign:
+              - failure_point: "text_extraction"
+            next: determine_error_message
+
+    - retry_text_extraction:
+        assign:
+          - text_extraction_retry_counter: ${text_extraction_retry_counter + 1}
+        next: wait_before_retry_text_extraction
+
+    - wait_before_retry_text_extraction:
+        call: sys.sleep
+        args:
+          seconds: ${2 * text_extraction_retry_counter}  # Simulated backoff using sys.sleep
+        next: call_text_extraction
+
+    - log_text_extractor_output:
+        call: sys.log
+        args:
+            text: ${"text-extraction output:" + json.encode_to_string(text_extraction_result)}
+            severity: INFO
+
+    - call_write_to_bigquery:
+        try:
+          call: http.post
+          args:
+            url: "https://fbm-po-api-208491071176.us-west1.run.app/write_to_bigquery"
+            auth:
+              type: OIDC
+            body: 
+              status: ${text_extraction_result.body.status} 
+              parent_firestore_id: ${decoded_message.firestore_id}
+              parent_gcs_uri: ${decoded_message.gcs_uri}
+              retry: ${decoded_message.retry}
+              is_duplicate: ${decoded_message.is_duplicate}
+              header_json_gcs_uri: ${decoded_message.json_gcs_uri}
+              workflow_to_splitter_response: ${splitter_result.body}
+              workflow_to_text_extraction_response: ${text_extraction_result.body}
+          result: write_to_bigquery_result
+        retry: ${http.default_retry}
+
+    - check_write_to_bigquery_result:
+        switch:
+          - condition: ${write_to_bigquery_result.body.status == "success"}
+            next: log_write_to_bigquery_output
+          - condition: ${write_to_bigquery_result.body.status == "failed"}
+            assign:
+              - failure_point: "write_to_bigquery"
+            next: determine_error_message
+
+    - log_write_to_bigquery_output:
+        call: sys.log
+        args:
+            text: ${"write-to-bigquery output:" + json.encode_to_string(write_to_bigquery_result)}
+            severity: INFO
+
+    - call_send_email:
+        try:
+          call: http.post
+          args:
+            url: "https://fbm-po-api-208491071176.us-west1.run.app/send_email"
+            auth:
+              type: OIDC
+            body: 
+              status: ${write_to_bigquery_result.body.status} 
+              firestore_id: ${decoded_message.firestore_id}
+              header_json_gcs_uri: ${decoded_message.json_gcs_uri}
+          result: send_email_result 
+        retry: ${http.default_retry}
+
+    - check_send_email_result:
+        switch:
+          - condition: ${send_email_result.body.success == True}
+            next: log_send_email_output
+          - condition: ${send_email_result.body.success == False}
+            assign:
+              - failure_point: "send_email"
+            next: determine_error_message
+
+    - log_send_email_output:
+        call: sys.log
+        args:
+            text: ${"send-email output:" + json.encode_to_string(send_email_result)}
+            severity: INFO
+
+    - success:
+        return:
+          message: "Workflow completed successfully"
+          text_extraction_output: ${text_extraction_result.body}
+
+    - determine_error_message:
+        switch:
+          - condition: ${splitter_result.body.status == "failed"}
+            assign:
+              - error_message: ${splitter_result.body}
+            next: fail_workflow
+          - condition: ${text_extraction_result.body.status == "failed"}
+            assign:
+              - error_message: ${text_extraction_result.body}
+            next: fail_workflow
+          - condition: ${write_to_bigquery_result.body.status == "failed"}
+            assign:
+              - error_message: ${write_to_bigquery_result.body}
+            next: fail_workflow
+          - condition: ${send_email_result.body.status == "failed"}
+            assign:
+              - error_message: ${send_email_result.body}
+            next: fail_workflow
+
+    - fail_workflow:
+        steps:
+          - call_failure_endpoint:
+              try:
+                call: http.post
+                args:
+                  url: "https://fbm-po-api-208491071176.us-west1.run.app/workflow_failure"
+                  auth:
+                    type: OIDC
+                  body:
+                    firestore_id: ${decoded_message.firestore_id}
+                    gcs_uri: ${decoded_message.gcs_uri}
+                    json_gcs_uri: ${decoded_message.json_gcs_uri}
+                    num_pages: ${decoded_message.num_of_pages}
+                    retry: ${decoded_message.retry}
+                    error: ${error_message}
+                    failure_point: ${failure_point}
+                result: failure_endpoint_result
+              retry: ${http.default_retry}
+
+          - log_failure_endpoint_result:
+              call: sys.log
+              args:
+                text: ${"failure-endpoint output:" + json.encode_to_string(failure_endpoint_result)}
+                severity: ERROR
+
+          - return_failure:
+              return:
+                message: "Workflow failed"
+                error: ${error_message}

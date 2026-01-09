@@ -1,0 +1,12 @@
+gcloud functions deploy ingest_document_prod \
+--gen2 \
+--trigger-bucket=st-fbm-us-ap-po-client-intake-prod  \
+--runtime=python312 \
+--set-env-vars ENV=prod \
+--entry-point=ingest_document \
+--cpu=1 \
+--memory=1Gi \
+--concurrency=80 \
+--timeout=60s \
+--region=us-west1 \
+--source=../CloudFunctions/ingest_documents

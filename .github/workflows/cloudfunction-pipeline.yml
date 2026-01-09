@@ -1,0 +1,55 @@
+name: 'Manual Cloud Function Deploy'
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Select environment (dev or prod)'
+        required: true
+        type: choice
+        options:
+          - dev
+          - prod
+
+jobs:
+  deploy-cloud-function:
+    name: 'Deploy Cloud Function'
+    runs-on: ubuntu-24.04
+    environment: ${{ github.event.inputs.environment }}
+    defaults:
+      run:
+        working-directory: CloudFunctions/ingest_documents
+    
+
+    steps:
+      - name: 'Checkout Code'
+        uses: actions/checkout@v2
+
+      # Authenticate to Google Cloud
+      - name: 'Authenticate to Google Cloud'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GOOGLE_CREDENTIALS }}
+
+      # Set up Google Cloud SDK
+      - name: 'Set up Google Cloud SDK'
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      # Deploy the Cloud Function
+      - name: 'Deploy Cloud Function'
+        run: |
+          gcloud functions deploy ${{ vars.CLOUD_FUNCTION_NAME }} \
+            --gen2 \
+            --trigger-bucket=${{ vars.TRIGGER_BUCKET }} \
+            --runtime=${{ vars.RUNTIME }} \
+            --set-env-vars=ENV=${{ github.event.inputs.environment }} \
+            --entry-point=ingest_document \
+            --cpu=1 \
+            --memory=1Gi \
+            --concurrency=80 \
+            --timeout=60s \
+            --region=${{ vars.REGION }} \
+            --source=. \
+            --project=${{ vars.GCP_PROJECT_ID }}
